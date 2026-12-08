@@ -7,7 +7,7 @@ import io
 import json
 from collections import defaultdict
 from datetime import date
-from zipfile import ZipFile
+from zipfile import BadZipFile, ZipFile
 
 
 def sec(t):
@@ -69,6 +69,17 @@ def load_feed(path, day, after, latest):
         return stops,trips,rules,[ (trip,sorted(st)) for trip,st in grouped.items() ],len(freq)
 
 
+def transfer_specificity(rule):
+    """GTFS orders by trip selector count, then by cross-side route selectors."""
+    trips = routes = 0
+    for prefix in ("from", "to"):
+        if rule.get(prefix + "_trip_id"):
+            trips += 1
+        elif rule.get(prefix + "_route_id"):
+            routes += 1
+    return trips, routes
+
+
 def compute(path, day, origin, destination, after, latest, transfer_min, transfer_max, *, feed=None):
     stops,trips,rules,grouped,frequencies=feed if feed is not None else load_feed(path,day,after,latest)
     if origin==destination: raise ValueError("Origin and destination must be different")
@@ -111,14 +122,15 @@ def compute(path, day, origin, destination, after, latest, transfer_min, transfe
                 if any(rule.get(k) not in ("",None,val) for k,val in
                        (("from_route_id",a["route"]),("to_route_id",b["route"]),
                        ("from_trip_id",a["trip"]),("to_trip_id",b["trip"]))): continue
-                specificity=sum(bool(rule.get(k)) for k in
-                                ("from_route_id","to_route_id","from_trip_id","to_trip_id"))
-                matching.append((specificity,int(stop==s),rule))
+                matching.append((transfer_specificity(rule),int(stop==s),rule))
         if matching:
             precedence=max((k,j) for k,j,_ in matching)
             rs=[r for k,j,r in matching if (k,j)==precedence]
-            if any(r.get("transfer_type")=="3" for r in rs): return "forbidden_by_feed", None
-            transfer_rule=max((int(r.get("min_transfer_time") or 0) for r in rs if r.get("transfer_type")=="2"),default=0)
+            if len(rs) != 1:
+                raise ValueError(f"equally specific transfer rules at {s!r} for {a['trip']!r} to {b['trip']!r}")
+            rule = rs[0]
+            if rule.get("transfer_type")=="3": return "forbidden_by_feed", None
+            transfer_rule=int(rule.get("min_transfer_time") or 0) if rule.get("transfer_type")=="2" else 0
         else: transfer_rule=0
         required=max(transfer_min,transfer_rule)
         if gap<0: return "departed_before_arrival", required
@@ -186,7 +198,7 @@ def main():
         for p,d in ((args.before,args.before_date),(args.after,args.after_date)):
             reports.append(compute(p,d,args.origin,args.destination,args.not_before,args.arrive_by,
                                    args.transfer_min*60,args.transfer_max*60))
-    except (ValueError, FileNotFoundError, KeyError) as exc:
+    except (ValueError, OSError, KeyError, BadZipFile, csv.Error) as exc:
         ap.error(str(exc))
     report=compare(reports)
     if args.format=="json":

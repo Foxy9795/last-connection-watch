@@ -43,6 +43,7 @@ The batch mode reuses the parsed tables instead of decompressing and scanning ev
 
 ## Limits
 
+- Applicable same-stop transfer rules follow [GTFS selector specificity](https://gtfs.org/documentation/schedule/reference/#transferstxt): trip selectors outrank route selectors. For a selector tie, an exact stop retains precedence over its parent station. Ties remaining at that scope produce an input error instead of a guessed connection.
 - Named service day only; scheduled direct trips and at most one transfer at the same stop ID. Parent-station IDs expand to child stops at endpoints. No between-platform walking or cross-stop transfers, multiple transfers, fare or access checks, realtime data, frequency-based service, or time interpolation.
 - Compares the latest feasible boarding, not whether a train delay would still let that connection work. Changes in route presence are observations about available eligible boarding and alighting at endpoints, not proof about all service on a route.
 - It does not determine why a timetable was revised or guarantee that a rider could make the trip in practice. Manually review important cases before acting. An empty service day is refused instead of silently interpreted as a regression.

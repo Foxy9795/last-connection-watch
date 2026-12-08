@@ -49,6 +49,45 @@ class LastConnectionTest(unittest.TestCase):
         zip_fixture(self.b,transfer='x,x,2,301\n')
         self.assertEqual(self.report()['change'],'lost')
 
+    def write_rules(self, path, rules):
+        zip_fixture(path)
+        with ZipFile(path, "a") as z:
+            z.writestr("transfers.txt", "from_stop_id,to_stop_id,transfer_type,min_transfer_time,"
+                       "from_route_id,to_route_id,from_trip_id,to_trip_id\n" + "\n".join(rules) + "\n")
+
+    def test_transfer_rule_specificity_follows_gtfs_ranks(self):
+        zip_fixture(self.a)
+        specs = (",,,", "R1,,,", "R1,R2,,", ",,one,", ",R2,one,", ",,one,two")
+        for lower, higher in zip(specs, specs[1:]):
+            with self.subTest(lower=lower, higher=higher):
+                for rules in ([f"x,x,3,,{lower}", f"x,x,2,180,{higher}"],
+                              [f"x,x,2,180,{higher}", f"x,x,3,,{lower}"]):
+                    self.write_rules(self.b, rules)
+                    self.assertEqual(self.report()["change"], "same_latest_departure")
+
+    def test_redundant_route_beside_trip_does_not_inflate_specificity(self):
+        zip_fixture(self.a)
+        self.write_rules(self.b, ("x,x,3,,R1,,one,", "x,x,2,180,,R2,one,"))
+        self.assertEqual(self.report()["change"], "same_latest_departure")
+
+    def test_equal_rank_conflicting_rules_are_an_input_error(self):
+        zip_fixture(self.a)
+        self.write_rules(self.b, ("x,x,3,,,,one,", "x,x,2,180,,,,two"))
+        p=invoke(self.a,self.b)
+        self.assertEqual(p.returncode,2,p.stderr)
+        self.assertIn("equally specific transfer rules",p.stderr)
+        self.assertNotIn("Traceback",p.stderr)
+        self.assertEqual(p.stdout,"")
+
+    def test_invalid_zip_has_input_error_without_traceback(self):
+        zip_fixture(self.a)
+        self.b.write_bytes(b"not a GTFS zip")
+        p=invoke(self.a,self.b)
+        self.assertEqual(p.returncode,2,p.stderr)
+        self.assertIn("zip file",p.stderr.lower())
+        self.assertNotIn("Traceback",p.stderr)
+        self.assertEqual(p.stdout,"")
+
     def test_holiday_removed_day_does_not_silently_report_loss(self):
         zip_fixture(self.a);zip_fixture(self.b,exception='week,20261208,2\n')
         r=invoke(self.a,self.b)
