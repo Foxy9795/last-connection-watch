@@ -1,2 +1,50 @@
-# last-connection-watch
-Compare the last scheduled transit journeys across two GTFS feeds.
+# Last Connection Watch
+
+Detect when a **specific scheduled late-night journey** stops being possible across two published GTFS schedules, even if both routes still run. Run this on extracts for a draft timetable, a holiday, or a service revision to review journeys people rely on after work or events.
+
+This is a timetable audit, not a live travel planner. It reports what its limited model can establish, not what service actually ran.
+
+## Try it
+
+Python 3.10+, no runtime dependencies:
+
+```sh
+python -m pip install .
+last-connection-watch batch --help
+python demo.py
+python -m unittest -v
+```
+
+The demo makes two small synthetic feeds where both routes still run. A transfer that used to have five minutes of slack now has one minute available, below the three-minute minimum.
+
+## Compare a watchlist
+
+```sh
+last-connection-watch batch --before old.zip --after next.zip \
+  --before-date 2026-11-24 --after-date 2026-11-26 \
+  --watchlist examples/mbta-watchlist.csv --format csv --minimum-departure-loss 15
+```
+
+CSV columns: `id,origin,destination,not_before,arrive_by`. The origin and destination must be GTFS stop IDs present in both feeds. Optional `transfer_min,transfer_max` are integer minutes and default to 3 and 45. Up to 1,000 rows. Time bounds are inclusive and relative to the specified service day; 00:30 the following calendar day is `24:30` on that service day. Use `--format json` for routes, exact stops and matched legs; CSV is a compact reviewable report; text emphasizes the departure and closest too-short connection if available.
+
+Exit status: 0 report produced, 2 invalid inputs, 3 report produced and a journey was lost or moved earlier by at least the configured number of minutes. Without the threshold flag, losses appear in the report without failing the command.
+
+To audit one journey, call the same command without `batch`, replace the watchlist with `--origin STOP --destination STOP --not-before 22:30 --arrive-by 27:00`, and omit the batch threshold flag.
+
+## Verified with real schedules
+
+The [November 24 and Thanksgiving November 26, 2026 MBTA feed archives](https://cdn.mbta.com/archive/archived_feeds.txt) both showed Fitchburg and Lowell service. In the specified 22:30 to 03:00 service-day window, the tool found a Porter → Lowell transfer at North Station on Tuesday (23:26 → 23:40, then 23:45 → 00:32), but **no supported journey on Thanksgiving**, despite identical route-presence sets at the endpoints. The archived holiday Fitchburg trip from Porter that reached North Station in the late window left Porter at 22:17, before the requested window. The same pattern hid loss of a Porter → Salem trip. This is scheduled service, not a live missed train. See [method and raw report links](benchmarks/README.md).
+
+## How it differs from other checks
+
+[GTFS Semantic Diff](https://diff.gtfs.jp/) reports changes to routes, stops and timetables; a route-presence-only check could not distinguish the two Porter cases. A general router like [OpenTripPlanner](https://docs.opentripplanner.org/api/dev-2.x/graphql-gtfs/queries/plan) can be queried for both schedules; Last Connection Watch directly takes two archives and a CSV of journeys, emits changes, and lets a review or CI job fail when a selected journey is lost. These are capability differences, **not** speed or completeness comparisons against other routers.
+
+The batch mode reuses the parsed tables instead of decompressing and scanning every feed once per journey. See the included same-input benchmark against this project's original single-journey implementation.
+
+## Limits
+
+- Named service day only; scheduled direct trips and at most one transfer at the same stop ID. Parent-station IDs expand to child stops at endpoints. No between-platform walking or cross-stop transfers, multiple transfers, fare or access checks, realtime data, frequency-based service, or time interpolation.
+- Compares the latest feasible boarding, not whether a train delay would still let that connection work. Changes in route presence are observations about available eligible boarding and alighting at endpoints, not proof about all service on a route.
+- It does not determine why a timetable was revised or guarantee that a rider could make the trip in practice. Manually review important cases before acting. An empty service day is refused instead of silently interpreted as a regression.
+
+MIT licensed.

@@ -1,0 +1,13 @@
+id,origin,destination,not_before,arrive_by
+south-to-worcester,place-sstat,place-WML-0442,22:30,27:00
+north-to-newburyport,place-north,place-ER-0362,20:30,26:30
+north-to-lowell,place-north,place-NHRML-0254,21:45,26:00
+north-to-fitchburg,place-north,place-FR-0494,21:45,26:00
+back-bay-to-providence,place-bbsta,place-NEC-1851,21:45,26:45
+south-to-kingston,place-sstat,place-KB-0351,21:30,26:30
+south-to-greenbush,place-sstat,place-GRB-0276,21:00,25:30
+harvard-to-ashmont,place-harsq,place-asmnl,23:15,26:30
+central-to-braintree,place-cntsq,place-brntn,22:00,26:30
+oak-grove-to-forest-hills,place-ogmnl,place-forhl,23:00,26:30
+airport-to-wonderland,place-aport,place-wondl,23:00,26:15
+south-to-boston-college,place-sstat,place-lake,22:45,26:10

@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "last-connection-watch"
+version = "0.1.0"
+description = "Audit last journeys across two GTFS schedule snapshots"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {file = "LICENSE"}
+dependencies = []
+
+[project.scripts]
+last-connection-watch = "last_connection:main"
+
+[tool.setuptools]
+py-modules = ["last_connection", "batch_watch"]

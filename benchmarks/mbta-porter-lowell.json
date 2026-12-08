@@ -1,0 +1,54 @@
+{
+  "change": "lost",
+  "latest_departure_delta_seconds": null,
+  "limits": "Published schedules only; direct or one transfer at the same stop ID; not live travel advice.",
+  "before": {
+    "service_date": "2026-11-24",
+    "itinerary_count": 2,
+    "origin_routes_in_window": [
+      "CR-Fitchburg",
+      "Red"
+    ],
+    "destination_routes_in_window": [
+      "CR-Lowell"
+    ],
+    "latest_journey": [
+      {
+        "trip": "NorthFall26WKDYBase-881945-4028",
+        "route": "CR-Fitchburg",
+        "from": "FR-0034-02",
+        "to": "BNT-0000",
+        "depart": "23:26:00",
+        "arrive": "23:40:00",
+        "from_name": "Porter",
+        "to_name": "North Station"
+      },
+      {
+        "trip": "NorthFall26WKDYBase-882063-3045",
+        "route": "CR-Lowell",
+        "from": "BNT-0000",
+        "to": "NHRML-0254-04",
+        "depart": "23:45:00",
+        "arrive": "24:32:00",
+        "from_name": "North Station",
+        "to_name": "Lowell"
+      }
+    ],
+    "closest_short_same_stop_transfer": null,
+    "excluded_frequency_count": 0
+  },
+  "after": {
+    "service_date": "2026-11-26",
+    "itinerary_count": 0,
+    "origin_routes_in_window": [
+      "CR-Fitchburg",
+      "Red"
+    ],
+    "destination_routes_in_window": [
+      "CR-Lowell"
+    ],
+    "latest_journey": null,
+    "closest_short_same_stop_transfer": null,
+    "excluded_frequency_count": 0
+  }
+}

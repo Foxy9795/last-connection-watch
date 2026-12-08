@@ -1,0 +1,68 @@
+from datetime import date
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from zipfile import ZipFile
+import json
+import subprocess
+import sys
+import unittest
+
+CLI = Path(__file__).with_name("last_connection.py")
+def zip_fixture(path, departing='24:17:00', exception='', transfer=None, late_direct=False):
+    with ZipFile(path,'w') as z:
+        z.writestr('stops.txt','stop_id,stop_name,parent_station\na,Origin,\nx,Interchange,\nb,Destination,\n')
+        z.writestr('calendar.txt','service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\nweek,1,1,1,1,1,0,0,20260101,20261231\n')
+        z.writestr('calendar_dates.txt','service_id,date,exception_type\n'+exception)
+        z.writestr('trips.txt','route_id,service_id,trip_id\nR1,week,one\nR2,week,two\n'+('R3,week,direct\n' if late_direct else ''))
+        z.writestr('stop_times.txt','trip_id,arrival_time,departure_time,stop_id,stop_sequence,pickup_type,drop_off_type\none,23:55:00,23:55:00,a,1,0,0\none,24:12:00,24:12:00,x,2,0,0\ntwo,'+departing+','+departing+',x,1,0,0\ntwo,24:48:00,24:48:00,b,2,0,0\n'+('direct,24:03:00,24:03:00,a,1,0,0\ndirect,24:50:00,24:50:00,b,2,0,0\n' if late_direct else ''))
+        if transfer:
+            z.writestr('transfers.txt','from_stop_id,to_stop_id,transfer_type,min_transfer_time\n'+transfer)
+
+def invoke(a,b,day1='2026-12-07',day2='2026-12-08',limit='25:00'):
+    return subprocess.run([sys.executable,str(CLI),'--before',str(a),'--after',str(b),
+        '--before-date',day1,'--after-date',day2,'--origin','a','--destination','b',
+        '--not-before','23:45','--arrive-by',limit],text=True,capture_output=True)
+
+class LastConnectionTest(unittest.TestCase):
+    def setUp(self):
+        t=TemporaryDirectory();self.addCleanup(t.cleanup); self.root=Path(t.name)
+        self.a=self.root/'a.zip';self.b=self.root/'b.zip'
+
+    def report(self,**kwargs):
+        p=invoke(self.a,self.b,**kwargs);self.assertEqual(p.returncode,0,p.stderr);return json.loads(p.stdout)
+
+    def test_routes_present_but_transfer_lost(self):
+        zip_fixture(self.a);zip_fixture(self.b,departing='24:13:00')
+        r=self.report()
+        self.assertEqual(r['change'],'lost')
+        self.assertEqual(r['before']['origin_routes_in_window'],r['after']['origin_routes_in_window'])
+        self.assertEqual(r['before']['destination_routes_in_window'],r['after']['destination_routes_in_window'])
+        self.assertEqual(r['before']['latest_journey'][-1]['arrive'],'24:48:00')
+        self.assertIsNone(r['after']['latest_journey'])
+        self.assertEqual(r['after']['closest_short_same_stop_transfer']['wait_seconds'],60)
+        self.assertEqual(r['after']['closest_short_same_stop_transfer']['required_seconds'],180)
+
+    def test_restriction_and_minimum_are_enforced(self):
+        zip_fixture(self.a,transfer='x,x,2,300\n')
+        zip_fixture(self.b,transfer='x,x,3,\n')
+        self.assertEqual(self.report()['change'],'lost')
+        zip_fixture(self.b,transfer='x,x,2,301\n')
+        self.assertEqual(self.report()['change'],'lost')
+
+    def test_holiday_removed_day_does_not_silently_report_loss(self):
+        zip_fixture(self.a);zip_fixture(self.b,exception='week,20261208,2\n')
+        r=invoke(self.a,self.b)
+        self.assertEqual(r.returncode,2)
+        self.assertIn('No active service',r.stderr)
+
+    def test_calendar_date_addition(self):
+        zip_fixture(self.a)
+        zip_fixture(self.b,exception='week,20261213,1\n')
+        self.assertEqual(self.report(day2='2026-12-13')['change'],'same_latest_departure')
+
+    def test_choose_latest_departure_and_deadline(self):
+        zip_fixture(self.a);zip_fixture(self.b,late_direct=True)
+        self.assertEqual(self.report()['latest_departure_delta_seconds'],480)
+        self.assertEqual(self.report(limit='24:49')['change'],'same_latest_departure')
+
+if __name__=='__main__':unittest.main()
