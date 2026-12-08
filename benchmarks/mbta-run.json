@@ -1,0 +1,22 @@
+{
+  "journeys": 12,
+  "results_identical": true,
+  "baseline_seconds": 185.977,
+  "batch_seconds": 16.863,
+  "speedup": 11.03,
+  "scope": "Local warm-cache CLI wall time; speedup over the included single-query pilot, not third-party routers.",
+  "changes": {
+    "south-to-worcester": "earlier",
+    "north-to-newburyport": "earlier",
+    "north-to-lowell": "same_latest_departure",
+    "north-to-fitchburg": "earlier",
+    "back-bay-to-providence": "same_latest_departure",
+    "south-to-kingston": "earlier",
+    "south-to-greenbush": "earlier",
+    "harvard-to-ashmont": "same_latest_departure",
+    "central-to-braintree": "earlier",
+    "oak-grove-to-forest-hills": "same_latest_departure",
+    "airport-to-wonderland": "earlier",
+    "south-to-boston-college": "none"
+  }
+}
