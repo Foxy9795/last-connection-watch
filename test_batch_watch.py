@@ -51,9 +51,12 @@ class BatchWatchTest(unittest.TestCase):
 
     def test_user_demo_renders_text(self):
         demo = CLI.with_name("demo.py")
-        r=subprocess.run([sys.executable,str(demo)],text=True,capture_output=True)
+        import os
+        env={**os.environ, "PYTHONIOENCODING": "cp1252"}
+        r=subprocess.run([sys.executable,str(demo)],text=True,capture_output=True,env=env,encoding="cp1252")
         self.assertEqual(r.returncode,0,r.stderr)
         self.assertIn("Last scheduled journey: lost",r.stdout)
+        self.assertIn(" -> ",r.stdout)
         self.assertIn("60s available, 180s needed",r.stdout)
 
     def test_threshold_and_same_query_with_two_labels(self):

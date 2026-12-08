@@ -88,13 +88,15 @@ def main(argv=None):
         print(json.dumps({"results":report,"scope":report[0]["journey"]["limits"]},indent=2))
     elif args.format=="csv":
         import sys
+        if hasattr(sys.stdout, "reconfigure"):
+            sys.stdout.reconfigure(encoding="utf-8")
         fields=[f for f in report[0] if f!="journey"]
         writer=csv.DictWriter(sys.stdout,fieldnames=fields,lineterminator="\n",extrasaction="ignore")
         writer.writeheader()
         writer.writerows(report)
     else:
         for r in report:
-            print(f'{r["id"]}: {r["change"]} ({r["before_departure"] or "none"} → {r["after_departure"] or "none"})')
+            print(f'{r["id"]}: {r["change"]} ({r["before_departure"] or "none"} -> {r["after_departure"] or "none"})')
             if r["short_transfer_seconds"] is not None:
                 print(f'  Closest short transfer: {r["short_transfer_seconds"]}s available; {r["required_transfer_seconds"]}s required.')
         print(report[0]["journey"]["limits"])

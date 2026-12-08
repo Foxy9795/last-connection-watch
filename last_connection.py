@@ -165,6 +165,8 @@ def compare(reports):
 
 def main():
     import sys
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="backslashreplace")
     if sys.argv[1:2]==["batch"]:
         from batch_watch import main as batch_main
         return batch_main(sys.argv[2:])
@@ -195,7 +197,7 @@ def main():
             print(f"{label} ({q['service_date']}):")
             if q["latest_journey"]:
                 for l in q["latest_journey"]:
-                    print(f"  {l['depart']} {l['from_name']} → {l['arrive']} {l['to_name']} ({l['route']})")
+                    print(f"  {l['depart']} {l['from_name']} -> {l['arrive']} {l['to_name']} ({l['route']})")
             else:
                 print("  No compatible journey in this window.")
                 if (n:=q["closest_short_same_stop_transfer"]):
