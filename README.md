@@ -15,6 +15,8 @@ python demo.py
 python -m unittest -v
 ```
 
+Source installs and builds (a checkout or source archive) require setuptools 77.0.3 or newer. For an offline source install, provide a compatible setuptools wheel in a local wheelhouse and point pip at it with `--no-index --find-links`. Installing the prebuilt project wheel does not need setuptools or a source build.
+
 The demo makes two small synthetic feeds where both routes still run. A transfer that used to have five minutes of slack now has one minute available, below the three-minute minimum.
 
 ## Compare a watchlist
