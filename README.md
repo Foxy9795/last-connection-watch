@@ -25,7 +25,18 @@ last-connection-watch batch --before old.zip --after next.zip \
   --watchlist examples/mbta-watchlist.csv --format csv --minimum-departure-loss 15
 ```
 
-CSV columns: `id,origin,destination,not_before,arrive_by`. The origin and destination must be GTFS stop IDs present in both feeds. Optional `transfer_min,transfer_max` are integer minutes and default to 3 and 45. Up to 1,000 rows. Time bounds are inclusive and relative to the specified service day; 00:30 the following calendar day is `24:30` on that service day. Use `--format json` for routes, exact stops and matched legs; CSV is a compact reviewable report; text emphasizes the departure and closest too-short connection if available.
+CSV columns: `id,origin,destination,not_before,arrive_by`. The origin and destination are GTFS stop IDs in the before feed and are reused
+in the after feed by default. If a reviewed feed change renumbers a stop, add
+optional CSV columns `after_origin` and/or `after_destination` with the
+corresponding after-feed IDs; a blank value reuses the before ID for that
+endpoint. Review the equivalence yourself: names, locations, and aliases are
+not inferred. A changed after ID must name a stop/platform (GTFS
+`location_type` 0 or blank) or a station (type 1). An unknown ID or a
+non-routing override (for instance, a station entrance) is an input error,
+not a lost journey.
+CSV and JSON include both resolved after IDs for every row when at least one
+journey has a different after ID; otherwise the existing output fields stay
+unchanged. Optional `transfer_min,transfer_max` are integer minutes and default to 3 and 45. Up to 1,000 rows. Time bounds are inclusive and relative to the specified service day; 00:30 the following calendar day is `24:30` on that service day. Use `--format json` for routes, exact stops and matched legs; CSV is a compact reviewable report; text emphasizes the departure and closest too-short connection if available.
 
 Exit status: 0 report produced, 2 invalid inputs, 3 report produced and a journey was lost or moved earlier by at least the configured number of minutes. Without the threshold flag, losses appear in the report without failing the command.
 
