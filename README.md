@@ -44,8 +44,25 @@ The batch mode reuses the parsed tables instead of decompressing and scanning ev
 ## Limits
 
 - Applicable same-stop transfer rules follow [GTFS selector specificity](https://gtfs.org/documentation/schedule/reference/#transferstxt): trip selectors outrank route selectors. For a selector tie, an exact stop retains precedence over its parent station. Ties remaining at that scope produce an input error instead of a guessed connection.
-- Named service day only; scheduled direct trips and at most one transfer at the same stop ID. Parent-station IDs expand to child stops at endpoints. No between-platform walking or cross-stop transfers, multiple transfers, fare or access checks, realtime data, frequency-based service, or time interpolation.
+- Named service day only; scheduled direct trips and at most one transfer at the same stop ID. Parent-station IDs expand to child stops at endpoints. No between-platform walking or cross-stop transfers, multiple transfers, fare or access checks, realtime data, non-exact frequency-based service, or time interpolation.
+- [GTFS exact schedule frequencies](https://gtfs.org/documentation/schedule/reference/#frequenciestxt) (`exact_times=1`) expand at stated headways from each inclusive first departure up to its exclusive end. A valid exact window ends strictly between the last departure and the next possible headway-aligned departure. Adjacent valid windows may meet. Shifts are based on the first template departure. Arrival/departure offsets, including overnight times, stay on the original service day. Output legs retain the public GTFS template trip ID; separate runs are tracked internally. Only complete ordered stop-time templates with explicit arrival and departure times are supported; no interpolation or linked-trip transfers (types 4/5) for exact templates. Invalid/overlapping active exact windows fail with an input error instead of a partial itinerary. Broad queries fail if more than 250,000 exact shifted stop events or 250,000 exact-related leg/transfer combination checks would be needed; narrow the query or watchlist window.
+- `excluded_frequency_count` counts unique trip IDs with unsupported non-exact frequency rules in the feed, even if inactive on the named date; fully exact schedules are not counted as excluded. Headway-based or ambiguous schedules are not evidence of a guaranteed itinerary.
 - Compares the latest feasible boarding, not whether a train delay would still let that connection work. Changes in route presence are observations about available eligible boarding and alighting at endpoints, not proof about all service on a route.
 - It does not determine why a timetable was revised or guarantee that a rider could make the trip in practice. Manually review important cases before acting. An empty service day is refused instead of silently interpreted as a regression.
 
 MIT licensed.
+
+### Same-stop transfer rules with station aliases
+
+For legs that share the same physical stop, ordinary transfer rules may use
+the stop or its direct parent on either endpoint. Trip and route selectors
+rank first; more exact stop endpoints break ties before ambiguity errors.
+Type 3 vetoes the connection and type 2 uses the greater minimum. A selected type 2 rule must provide a non-negative decimal integer in `min_transfer_time`; invalid values stop the report with a diagnostic. In-seat
+types 4 and 5 are not evaluated. These rules do not create a walk or a
+cross-platform connection.
+
+With exact-frequency trips, selectors still match the original GTFS trip
+ID on every generated run. Run identity is internal and does not appear in
+the public report. An in-seat type 4 or 5 row referencing an active exact
+template remains unsupported and is rejected before normal stop-rule
+matching, including when its stop endpoints are unspecified.
