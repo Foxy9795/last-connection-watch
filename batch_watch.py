@@ -35,10 +35,27 @@ def read_watchlist(path):
             floor,ceiling=map(int,(row.get("transfer_min") or "3",row.get("transfer_max") or "45"))
             if start>end or not 0<=floor<=ceiling<=240:
                 raise ValueError(f"row {reader.line_num}: invalid time window or transfer bounds")
-            result[name]=(origin,destination,start,end,floor*60,ceiling*60)
+            journey=(origin,destination,start,end,floor*60,ceiling*60)
+            after_origin=(row.get("after_origin") or "").strip() or origin
+            after_destination=(row.get("after_destination") or "").strip() or destination
+            if (after_origin,after_destination)!=(origin,destination):
+                journey+=(after_origin,after_destination)
+            result[name]=journey
         if not result:
             raise ValueError("watchlist is empty")
         return result
+
+
+def validate_after_override(before_ids,after_ids,stops):
+    for field,old_id,new_id in zip(("after_origin","after_destination"),before_ids,after_ids):
+        if old_id==new_id:
+            continue
+        if new_id not in stops:
+            raise ValueError(f"Stop {new_id!r} not in the feed")
+        location_type=(stops[new_id].get("location_type") or "").strip()
+        if location_type not in ("","0","1"):
+            raise ValueError(f"{field} stop {new_id!r} is not a stop/platform or station "
+                             f"(GTFS location_type {location_type!r})")
 
 
 def run(before,after,dates,watchlist):
@@ -48,14 +65,22 @@ def run(before,after,dates,watchlist):
     feeds=[load_feed(p,d,start,end) for p,d in zip(paths,dates)]
     done={}
     result=[]
+    include_after_ids=any(len(journey)>6 for journey in watchlist.values())
     for name,journey in watchlist.items():
+        old_ids=journey[:2]
+        after_ids=journey[6:] or old_ids
+        bounds=journey[2:6]
         if journey not in done:
-            done[journey]=compare([compute(p,d,*journey,feed=feed)
-                for p,d,feed in zip(paths,dates,feeds)])
+            validate_after_override(old_ids,after_ids,feeds[1][0])
+            done[journey]=compare([compute(p,d,*ids,*bounds,feed=feed)
+                for p,d,feed,ids in zip(paths,dates,feeds,(old_ids,after_ids))])
         report=done[journey]
         old,new=report["before"]["latest_journey"],report["after"]["latest_journey"]
         near=report["after"]["closest_short_same_stop_transfer"]
-        result.append({"id":name,"origin":journey[0],"destination":journey[1],
+        labels={"id":name,"origin":old_ids[0],"destination":old_ids[1]}
+        if include_after_ids:
+            labels.update(after_origin=after_ids[0],after_destination=after_ids[1])
+        result.append({**labels,
                        "change":report["change"],"departure_delta_seconds":report["latest_departure_delta_seconds"],
                        "before_departure":old[0]["depart"] if old else None,
                        "after_departure":new[0]["depart"] if new else None,
