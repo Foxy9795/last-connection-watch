@@ -1,5 +1,7 @@
 """Build and test the installed CLI offline, without importing source modules."""
 
+import csv
+import io
 import json
 import os
 from pathlib import Path
@@ -46,6 +48,93 @@ def write_feed(path, origin):
         )
 
 
+def clock(seconds):
+    return f"{seconds // 3600:02}:{seconds // 60 % 60:02}:{seconds % 60:02}"
+
+
+def write_frequency_feed(path, *, exact=True, bad_end=None):
+    # Seven synthetic runs at 137-second headways, starting before midnight.
+    first, headway, count = 23 * 3600 + 58 * 60 + 11, 137, 7
+
+    def stops(anchor, trip):
+        for seq, (stop, arrival, departure) in enumerate(
+            (("anchor", -11, 0), ("origin", 50, 67), ("destination", 219, 230)), 1
+        ):
+            yield trip, clock(anchor + arrival), clock(anchor + departure), stop, seq
+
+    def table(archive, name, header, records):
+        data = io.StringIO(newline="")
+        writer = csv.writer(data)
+        writer.writerow(header)
+        writer.writerows(records)
+        archive.writestr(name + ".txt", data.getvalue())
+
+    with ZipFile(path, "w") as archive:
+        table(archive, "stops", ("stop_id", "stop_name"),
+              ((stop, stop) for stop in ("anchor", "origin", "destination")))
+        table(archive, "calendar_dates", ("service_id", "date", "exception_type"),
+              [("s", "20241217", 1)])
+        if exact:
+            table(archive, "trips", ("trip_id", "route_id", "service_id"), [("template", "r", "s")])
+            times = list(stops(23 * 3600 - 20, "template"))
+            end = bad_end if bad_end is not None else clock(first + headway * (count - 1) + 1)
+            table(archive, "frequencies",
+                  ("trip_id", "start_time", "end_time", "headway_secs", "exact_times"),
+                  [("template", clock(first), end, headway, 1)])
+        else:
+            names = [f"run{i}" for i in range(count)]
+            table(archive, "trips", ("trip_id", "route_id", "service_id"),
+                  ((trip, "r", "s") for trip in names))
+            times = [
+                row for i, trip in enumerate(names) for row in stops(first + headway * i, trip)
+            ]
+        table(archive, "stop_times",
+              ("trip_id", "arrival_time", "departure_time", "stop_id", "stop_sequence"),
+              reversed(times))
+
+
+def exercise_frequency(command, label, cases):
+    common = (command, "--before", "frequency-expanded.zip",
+              "--before-date", "2024-12-17", "--after-date", "2024-12-17",
+              "--origin", "origin", "--destination", "destination", "--format", "json")
+    for lower, upper, count in (
+        ("23:58:11", "24:16:00", 7),
+        ("24:13:00", "24:15:32", 1),
+        ("24:13:00", "24:15:31", 0),
+    ):
+        result = run(*common, "--after", "frequency-exact.zip", "--not-before", lower,
+                     "--arrive-by", upper, cwd=cases, check=False)
+        if result.returncode != 0:
+            raise RuntimeError(f"{label}: exact frequency CLI failed: {result}")
+        result_json = json.loads(result.stdout)
+        for side, trip in (("before", "run6"), ("after", "template")):
+            report = result_json[side]
+            journey = report["latest_journey"]
+            fields = (report["itinerary_count"], report["excluded_frequency_count"])
+            if fields != (count, 0):
+                raise RuntimeError(f"{label}: {side} {lower}–{upper} unexpected counts: {fields}")
+            if count == 0:
+                if journey is not None:
+                    raise RuntimeError(f"{label}: one second too early still found a journey")
+            elif not isinstance(journey, list) or len(journey) != 1 or (
+                journey[0]["trip"], journey[0]["depart"], journey[0]["arrive"]
+            ) != (trip, "24:13:00", "24:15:32") or "_run" in journey[0]:
+                raise RuntimeError(f"{label}: {side} unexpected latest journey: {journey!r}")
+        expected_change = "same_latest_departure" if count else "none"
+        if result_json["change"] != expected_change:
+            raise RuntimeError(f"{label}: expected comparison {expected_change}")
+    for suffix, diagnostic in (
+        ("second", "between 00:00 and 47:59:59"),
+        ("aligned", "aligned to headway"),
+    ):
+        result = run(*common, "--after", f"frequency-bad-{suffix}.zip",
+                     "--not-before", "23:58:11", "--arrive-by", "24:16:00",
+                     cwd=cases, check=False)
+        if result.returncode != 2 or result.stdout or diagnostic not in result.stderr:
+            raise RuntimeError(f"{label}: invalid exact frequency {suffix} passed: {result}")
+    print(f"{label}: exact vs explicit 7/1/0; invalid times and headway-aligned end exit 2")
+
+
 def exercise(artifact, label, root, cases):
     environment = root / label
     venv.EnvBuilder(with_pip=True).create(environment)
@@ -71,6 +160,7 @@ def exercise(artifact, label, root, cases):
     if observed != expected:
         raise RuntimeError(f"{label}: {observed!r} differs from {expected!r}")
     print(f"{label}: fixed ID exit 2; mapped ID exit 0 and unchanged departure")
+    exercise_frequency(command, label, cases)
 
 
 def main():
@@ -87,6 +177,10 @@ def main():
         run(*PIP, "wheel", *BUILD_OPTIONS, "--wheel-dir", rebuilt, sdist, cwd=root)
         write_feed(cases / "old.zip", "A")
         write_feed(cases / "new.zip", "R")
+        write_frequency_feed(cases / "frequency-expanded.zip", exact=False)
+        write_frequency_feed(cases / "frequency-exact.zip")
+        write_frequency_feed(cases / "frequency-bad-second.zip", bad_end="24:01:60")
+        write_frequency_feed(cases / "frequency-bad-aligned.zip", bad_end="24:14:10")
         header = "id,origin,destination,not_before,arrive_by"
         row = "journey,A,B,23:00,24:00"
         (cases / "fixed.csv").write_text(f"{header}\n{row}\n", encoding="ascii")
