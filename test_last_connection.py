@@ -99,6 +99,51 @@ class LastConnectionTest(unittest.TestCase):
         zip_fixture(self.b,exception='week,20261213,1\n')
         self.assertEqual(self.report(day2='2026-12-13')['change'],'same_latest_departure')
 
+    def calendar_fixture(self, path, exceptions, *, weekly=True):
+        with ZipFile(path, "w") as z:
+            z.writestr("stops.txt", "stop_id,stop_name\na,Origin\nb,Destination\nx,Other\ny,Other endpoint\n")
+            z.writestr("trips.txt", "route_id,service_id,trip_id\nR,week,direct\nQ,ambient,other\n")
+            z.writestr("stop_times.txt", "trip_id,arrival_time,departure_time,stop_id,stop_sequence\n"
+                       "direct,23:55:00,23:55:00,a,1\ndirect,24:48:00,24:48:00,b,2\n"
+                       "other,23:50:00,23:50:00,x,1\nother,23:55:00,23:55:00,y,2\n")
+            if weekly:
+                z.writestr("calendar.txt", "service_id,monday,tuesday,wednesday,thursday,friday,"
+                           "saturday,sunday,start_date,end_date\n"
+                           "week,1,1,1,1,1,0,0,20260101,20261231\n"
+                           "ambient,1,1,1,1,1,0,0,20260101,20261231\n")
+            z.writestr("calendar_dates.txt", "service_id,date,exception_type\n" + exceptions)
+
+    def test_duplicate_service_date_is_an_input_error_in_single_and_batch(self):
+        self.calendar_fixture(self.a, "")
+        watch = self.root / "watch.csv"
+        watch.write_text("id,origin,destination,not_before,arrive_by\njourney,a,b,23:45,25:00\n",
+                         encoding="utf-8")
+        for first, second in ((1, 2), (2, 1), (1, 1), (2, 2)):
+            with self.subTest(first=first, second=second):
+                self.calendar_fixture(self.b, f"week,20261208,{first}\nweek,20261208,{second}\n")
+                batch = subprocess.run([sys.executable, str(CLI), "batch", "--before", str(self.a),
+                    "--after", str(self.b), "--before-date", "2026-12-07", "--after-date", "2026-12-08",
+                    "--watchlist", str(watch), "--format", "json", "--minimum-departure-loss", "1"],
+                    text=True, capture_output=True)
+                for cli, result in (("single", invoke(self.a, self.b)), ("batch", batch)):
+                    with self.subTest(cli=cli):
+                        self.assertEqual(result.returncode, 2, result.stderr)
+                        self.assertIn("Duplicate calendar_dates.txt entry for service_id 'week' on 2026-12-08",
+                                      result.stderr)
+                        self.assertNotIn("Traceback", result.stderr)
+                        self.assertEqual(result.stdout, "")
+
+    def test_distinct_calendar_exception_keys_keep_normal_service_selection(self):
+        self.calendar_fixture(self.a, "")
+        self.calendar_fixture(self.b, "week,20261208,2\nweek,20261207,1\nambient,20261208,1\n")
+        self.assertEqual(self.report()["change"], "lost")
+        self.calendar_fixture(self.b, "week,20261208,1\nweek,20261207,1\nambient,20261208,1\n",
+                              weekly=False)
+        self.assertEqual(self.report()["change"], "same_latest_departure")
+        # Like other calendar parsing, the guard audits only the requested date.
+        self.calendar_fixture(self.b, "week,20261208,1\nweek,20261207,1\nweek,20261207,2\n")
+        self.assertEqual(self.report()["change"], "same_latest_departure")
+
     def test_choose_latest_departure_and_deadline(self):
         zip_fixture(self.a);zip_fixture(self.b,late_direct=True)
         self.assertEqual(self.report()['latest_departure_delta_seconds'],480)

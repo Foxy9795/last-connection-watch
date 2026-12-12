@@ -38,10 +38,15 @@ def service(z, day):
     weekday=("monday","tuesday","wednesday","thursday","friday","saturday","sunday")[day.weekday()]
     active={r["service_id"] for r in rows(z,"calendar.txt",True)
             if r["start_date"]<=d<=r["end_date"] and r[weekday]=="1"}
+    seen = set()
     for r in rows(z,"calendar_dates.txt",True):
         if r["date"]==d:
-            if r["exception_type"]=="1": active.add(r["service_id"])
-            elif r["exception_type"]=="2": active.discard(r["service_id"])
+            service_id = r["service_id"]
+            if service_id in seen:
+                raise ValueError(f"Duplicate calendar_dates.txt entry for service_id {service_id!r} on {day}")
+            seen.add(service_id)
+            if r["exception_type"]=="1": active.add(service_id)
+            elif r["exception_type"]=="2": active.discard(service_id)
     return active
 
 
